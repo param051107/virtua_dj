@@ -13,8 +13,8 @@ import {
   ExternalLink,
 } from 'lucide-react';
 
-// Replace with your GitHub username and repository name before publishing
-const RELEASES_LATEST_URL = 'https://github.com/<YOUR_USERNAME>/<YOUR_REPO>/releases/latest';
+// GitHub Releases download target for desktop installers
+const RELEASES_LATEST_URL = 'https://github.com/param051107/dj/releases/latest';
 
 function detectUserOS() {
   if (typeof navigator === 'undefined') return 'windows';

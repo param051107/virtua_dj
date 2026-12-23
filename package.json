@@ -1,9 +1,13 @@
 {
   "name": "virtualdj-lastwave-desktop",
-  "version": "1.0.1",
+  "version": "1.0.0",
   "private": true,
   "description": "VirtualDJ + LastWave + Square + Spotifry cross-platform DJ console",
-  "homepage": "https://github.com/param051107/virtual",
+  "homepage": "https://github.com/param051107/dj",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/param051107/dj.git"
+  },
   "author": "Param Bhagat <param051107@users.noreply.github.com>",
   "main": "electron/main.js",
   "scripts": {
@@ -74,10 +78,10 @@
       ],
       "artifactName": "${productName}-${version}-${arch}.${ext}"
     },
-    "publish": [
-      {
-        "provider": "github"
-      }
-    ]
+    "publish": {
+      "provider": "github",
+      "owner": "param051107",
+      "repo": "dj"
+    }
   }
 }
