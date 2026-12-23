@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { X, Smartphone, Copy, Check, Wifi, Loader2 } from 'lucide-react';
-import { fetchNetworkInfo } from '../utils/api';
+import { fetchNetworkInfo, getApiBase } from '../utils/api';
 
 export default function PhoneRemoteModal({ isOpen, onClose, remoteConnectedCount }) {
   const [info, setInfo] = useState(null);
@@ -20,7 +20,7 @@ export default function PhoneRemoteModal({ isOpen, onClose, remoteConnectedCount
 
   if (!isOpen) return null;
 
-  const remoteUrl = info?.remote_url || 'http://127.0.0.1:8000/remote';
+  const remoteUrl = info?.remote_url || `${getApiBase()}/remote`;
   const qrImgUrl = `https://api.qrserver.com/v1/create-qr-code/?size=210x210&bgcolor=0A0A0A&color=FFFFFF&margin=8&data=${encodeURIComponent(
     remoteUrl
   )}`;

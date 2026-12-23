@@ -1,5 +1,8 @@
 const API_BASE_KEY = 'vdj_api_base_url';
-export const DEFAULT_API_BASE = 'http://127.0.0.1:8000';
+const API_BASE = (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000')
+  .trim()
+  .replace(/\/+$/, '');
+export const DEFAULT_API_BASE = API_BASE;
 
 export function getApiBase() {
   try {
