@@ -1,5 +1,6 @@
 """Build server/main.py into a standalone executable using PyInstaller."""
 import os
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -69,6 +70,8 @@ def main() -> int:
     exe_name = "vdj-backend.exe" if os.name == "nt" else "vdj-backend"
     out_path = DIST_DIR / exe_name
     if out_path.is_file():
+        if os.name != "nt":
+            out_path.chmod(out_path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
         size_mb = out_path.stat().st_size / (1024 * 1024)
         print(f"SUCCESS: Built {out_path} ({size_mb:.1f} MB)")
         return 0

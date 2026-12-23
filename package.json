@@ -1,8 +1,10 @@
 {
   "name": "virtualdj-lastwave-desktop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "VirtualDJ + LastWave + Square + Spotifry cross-platform DJ console",
+  "homepage": "https://github.com/param051107/virtual",
+  "author": "Param Bhagat <param051107@users.noreply.github.com>",
   "main": "electron/main.js",
   "scripts": {
     "dev:client": "npm --prefix client run dev",
@@ -36,10 +38,7 @@
     "extraResources": [
       {
         "from": "server/dist",
-        "to": "backend",
-        "filter": [
-          "vdj-backend*"
-        ]
+        "to": "backend"
       }
     ],
     "win": {
@@ -60,32 +59,18 @@
     },
     "mac": {
       "category": "public.app-category.music",
+      "identity": null,
       "target": [
-        {
-          "target": "dmg",
-          "arch": [
-            "arm64",
-            "x64"
-          ]
-        }
+        "dmg"
       ],
       "artifactName": "${productName}-${version}-${arch}.${ext}"
     },
     "linux": {
-      "category": "Audio",
+      "category": "AudioVideo",
+      "executableName": "virtualdj-lastwave",
       "target": [
-        {
-          "target": "AppImage",
-          "arch": [
-            "x64"
-          ]
-        },
-        {
-          "target": "deb",
-          "arch": [
-            "x64"
-          ]
-        }
+        "AppImage",
+        "deb"
       ],
       "artifactName": "${productName}-${version}-${arch}.${ext}"
     },
