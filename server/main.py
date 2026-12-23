@@ -9,6 +9,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -26,20 +27,31 @@ import yt_dlp
 from ytmusicapi import YTMusic
 
 def get_writable_cache_dir() -> Path:
-    """Return a writable OS user app-data cache folder (safe for packaged desktop apps)."""
+    """Return a writable OS user app-data cache folder (or /tmp on Vercel/serverless)."""
     env_override = os.environ.get("VDJ_CACHE_DIR", "").strip()
     if env_override:
         return Path(env_override)
 
+    # Vercel / AWS Lambda serverless filesystems are read-only outside /tmp
+    if os.environ.get("VERCEL") or os.environ.get("AWS_LAMBDA_FUNCTION_NAME"):
+        return Path(tempfile.gettempdir()) / "VirtualDJLastWave" / "cache"
+
     if sys.platform == "win32":
         appdata = os.environ.get("APPDATA") or os.environ.get("LOCALAPPDATA")
         base = Path(appdata) if appdata else Path.home() / "AppData" / "Roaming"
-        return base / "VirtualDJLastWave" / "cache"
-    if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / "VirtualDJLastWave" / "cache"
-    xdg = os.environ.get("XDG_DATA_HOME")
-    base = Path(xdg) if xdg else Path.home() / ".local" / "share"
-    return base / "VirtualDJLastWave" / "cache"
+        candidate = base / "VirtualDJLastWave" / "cache"
+    elif sys.platform == "darwin":
+        candidate = Path.home() / "Library" / "Application Support" / "VirtualDJLastWave" / "cache"
+    else:
+        xdg = os.environ.get("XDG_DATA_HOME")
+        base = Path(xdg) if xdg else Path.home() / ".local" / "share"
+        candidate = base / "VirtualDJLastWave" / "cache"
+
+    try:
+        candidate.mkdir(parents=True, exist_ok=True)
+        return candidate
+    except OSError:
+        return Path(tempfile.gettempdir()) / "VirtualDJLastWave" / "cache"
 
 
 BASE_DIR = Path(__file__).resolve().parent
