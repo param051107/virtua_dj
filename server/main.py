@@ -1,5 +1,4 @@
 import argparse
-import asyncio
 import html as html_lib
 import importlib.util
 import json
@@ -12,6 +11,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 import uuid
 from pathlib import Path
 from typing import Optional
@@ -20,7 +20,7 @@ import urllib.request
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel
 import yt_dlp
 from ytmusicapi import YTMusic
@@ -52,20 +52,57 @@ STEM_NAMES = ("vocals", "drums", "bass", "other")
 SUPPORTED_AUDIO_EXTENSIONS = {".mp3", ".wav", ".flac", ".m4a", ".ogg", ".opus"}
 VIDEO_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{6,32}$")
 
+ALLOWED_ORIGINS = [
+    "https://dj-six-navy.vercel.app",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "*",
+]
+
+CACHE_MAX_FILES = max(1, int(os.environ.get("VDJ_CACHE_MAX_FILES", "5")))
+CACHE_MAX_AGE_SECONDS = max(60, int(os.environ.get("VDJ_CACHE_MAX_AGE_SEC", str(15 * 60))))
+MAX_AUDIO_BYTES = 50 * 1024 * 1024  # 50 MB safety cap per track
+
 app = FastAPI(title="VirtualDJ + LastWave API", version="1.0.0")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "https://dj-six-navy.vercel.app",
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "*",
-    ],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+def _cors_headers(request: Optional[Request] = None) -> dict[str, str]:
+    origin = request.headers.get("origin") if request is not None else None
+    allow_origin = origin if origin in ALLOWED_ORIGINS[:-1] else "*"
+    return {
+        "Access-Control-Allow-Origin": allow_origin,
+        "Access-Control-Allow-Methods": "*",
+        "Access-Control-Allow-Headers": "*",
+    }
+
+
+@app.exception_handler(HTTPException)
+def http_exception_handler(request: Request, exc: HTTPException):
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": exc.detail},
+        headers={**_cors_headers(request), **(getattr(exc, "headers", None) or {})},
+    )
+
+
+@app.exception_handler(Exception)
+def global_exception_handler(request: Request, exc: Exception):
+    print(f"[ERROR] Unhandled exception on {request.method} {request.url.path}:", flush=True)
+    traceback.print_exc(file=sys.stdout)
+    sys.stdout.flush()
+    return JSONResponse(
+        status_code=500,
+        content={"detail": str(exc) or "Internal server error"},
+        headers=_cors_headers(request),
+    )
 
 ytmusic: Optional[YTMusic] = None
 
@@ -122,30 +159,96 @@ def find_cached_file(video_id: str) -> Optional[Path]:
 # Per-video_id locks prevent /stream, /stems, and /prefetch from racing or corrupting cache files
 _DL_LOCKS_GUARD = threading.Lock()
 _DL_THREAD_LOCKS: dict[str, threading.Lock] = {}
-_DL_ASYNC_LOCKS: dict[str, asyncio.Lock] = {}
+_CACHE_PRUNE_LOCK = threading.Lock()
 
 
 def _get_thread_lock(video_id: str) -> threading.Lock:
     with _DL_LOCKS_GUARD:
         lock = _DL_THREAD_LOCKS.get(video_id)
         if lock is None:
+            # Keep lock map bounded on long-running cloud instances
+            if len(_DL_THREAD_LOCKS) > 200:
+                stale_keys = [k for k, lk in _DL_THREAD_LOCKS.items() if not lk.locked()]
+                for k in stale_keys[:100]:
+                    _DL_THREAD_LOCKS.pop(k, None)
             lock = threading.Lock()
             _DL_THREAD_LOCKS[video_id] = lock
         return lock
 
 
-def _get_async_lock(video_id: str) -> asyncio.Lock:
-    lock = _DL_ASYNC_LOCKS.get(video_id)
-    if lock is None:
-        lock = asyncio.Lock()
-        _DL_ASYNC_LOCKS[video_id] = lock
-    return lock
+def prune_cache_dir(keep_path: Optional[Path] = None) -> None:
+    """Evict expired or excess cached audio files so Render's ephemeral disk/RAM stays bounded."""
+    if not _CACHE_PRUNE_LOCK.acquire(blocking=False):
+        return
+    try:
+        now = time.time()
+        keep_resolved = keep_path.resolve() if keep_path is not None and keep_path.exists() else None
+        audio_files: list[tuple[float, Path]] = []
+
+        for entry in CACHE_DIR.iterdir():
+            try:
+                if entry.is_dir() and entry.name.startswith(".tmp_"):
+                    if now - entry.stat().st_mtime > 600:
+                        shutil.rmtree(entry, ignore_errors=True)
+                    continue
+                if not entry.is_file():
+                    continue
+                if entry.suffix.lower() in {".part", ".ytdl", ".temp"}:
+                    if now - entry.stat().st_mtime > 600:
+                        entry.unlink(missing_ok=True)
+                    continue
+                if entry.suffix.lower() not in SUPPORTED_AUDIO_EXTENSIONS | {".mp4", ".webm", ".aac"}:
+                    continue
+                mtime = entry.stat().st_mtime
+                if keep_resolved is not None and entry.resolve() == keep_resolved:
+                    audio_files.append((now, entry))
+                    continue
+                if now - mtime > CACHE_MAX_AGE_SECONDS:
+                    entry.unlink(missing_ok=True)
+                    continue
+                audio_files.append((mtime, entry))
+            except OSError:
+                continue
+
+        # Enforce max cached tracks (keep the most recently accessed/downloaded CACHE_MAX_FILES tracks)
+        if len(audio_files) > CACHE_MAX_FILES:
+            audio_files.sort(key=lambda item: item[0], reverse=True)
+            for _mtime, old_file in audio_files[CACHE_MAX_FILES:]:
+                if keep_resolved is not None and old_file.resolve() == keep_resolved:
+                    continue
+                try:
+                    old_file.unlink(missing_ok=True)
+                except OSError:
+                    pass
+
+        # Clean abandoned temporary stem directories
+        if STEMS_DIR.is_dir():
+            for sdir in STEMS_DIR.iterdir():
+                try:
+                    if sdir.is_dir() and sdir.name.startswith("_tmp_") and now - sdir.stat().st_mtime > 900:
+                        shutil.rmtree(sdir, ignore_errors=True)
+                except OSError:
+                    continue
+    finally:
+        _CACHE_PRUNE_LOCK.release()
+
+
+# Prune stale cache leftovers immediately on boot
+prune_cache_dir()
+
+
+def _touch_file(path: Path) -> None:
+    try:
+        os.utime(str(path), None)
+    except OSError:
+        pass
 
 
 def ensure_cached_audio_sync(video_id: str, retries: int = 2) -> Path:
     """Atomically download audio into a temp folder (*.part) and rename to final cache path."""
     cached = find_cached_file(video_id)
     if cached is not None:
+        _touch_file(cached)
         return cached
 
     tlock = _get_thread_lock(video_id)
@@ -153,6 +256,7 @@ def ensure_cached_audio_sync(video_id: str, retries: int = 2) -> Path:
         # Double-check after acquiring lock in case another worker just finished it
         cached = find_cached_file(video_id)
         if cached is not None:
+            _touch_file(cached)
             return cached
 
         url = f"https://www.youtube.com/watch?v={video_id}"
@@ -182,6 +286,8 @@ def ensure_cached_audio_sync(video_id: str, retries: int = 2) -> Path:
                     "noplaylist": True,
                     "nopart": False,
                     "retries": retries,
+                    "socket_timeout": 20,
+                    "max_filesize": MAX_AUDIO_BYTES,
                     "overwrites": True,
                 }
                 try:
@@ -201,8 +307,13 @@ def ensure_cached_audio_sync(video_id: str, retries: int = 2) -> Path:
                         final_path = CACHE_DIR / f"{video_id}{final_ext}"
                         # Atomic replace ensures readers never observe half-written files
                         os.replace(str(src), str(final_path))
+                        _touch_file(final_path)
+                        prune_cache_dir(keep_path=final_path)
                         return final_path
                 except Exception as exc:
+                    print(f"[WARN] yt-dlp format '{fmt}' failed for {video_id}: {exc}", flush=True)
+                    traceback.print_exc(file=sys.stdout)
+                    sys.stdout.flush()
                     last_exc = exc
                     continue
 
@@ -310,6 +421,9 @@ def trending_songs():
 
         return {"results": results, "category": "Trending / Quick Picks"}
     except Exception as exc:
+        print(f"[ERROR] /trending failed: {exc}", flush=True)
+        traceback.print_exc(file=sys.stdout)
+        sys.stdout.flush()
         raise HTTPException(status_code=502, detail=f"Failed to load trending picks: {exc}") from exc
 
 
@@ -349,6 +463,9 @@ def search_songs(q: str = Query(..., min_length=1, description="Search query")):
         client = get_ytmusic()
         raw_results = client.search(query, filter="songs", limit=15)
     except Exception as exc:
+        print(f"[ERROR] /search failed for '{query}': {exc}", flush=True)
+        traceback.print_exc(file=sys.stdout)
+        sys.stdout.flush()
         raise HTTPException(status_code=502, detail=f"LastWave search failed: {exc}") from exc
 
     results = []
@@ -361,20 +478,17 @@ def search_songs(q: str = Query(..., min_length=1, description="Search query")):
 
 
 @app.get("/stream/{video_id}")
-async def stream_audio(video_id: str):
+def stream_audio(video_id: str):
     if not VIDEO_ID_PATTERN.match(video_id):
         raise HTTPException(status_code=400, detail="Invalid video_id format")
 
-    cached = find_cached_file(video_id)
-    if cached is None:
-        alock = _get_async_lock(video_id)
-        async with alock:
-            cached = find_cached_file(video_id)
-            if cached is None:
-                try:
-                    cached = await asyncio.to_thread(ensure_cached_audio_sync, video_id, 2)
-                except Exception as exc:
-                    raise HTTPException(status_code=502, detail=str(exc)) from exc
+    try:
+        cached = ensure_cached_audio_sync(video_id, retries=2)
+    except Exception as exc:
+        print(f"[ERROR] /stream/{video_id} failed: {exc}", flush=True)
+        traceback.print_exc(file=sys.stdout)
+        sys.stdout.flush()
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     return FileResponse(
         path=str(cached),
@@ -382,7 +496,7 @@ async def stream_audio(video_id: str):
         filename=cached.name,
         headers={
             "Accept-Ranges": "bytes",
-            "Cache-Control": "public, max-age=3600",
+            "Cache-Control": "public, max-age=900",
         },
     )
 
@@ -1206,6 +1320,9 @@ def spotifry_proxy_audio(request: Request, url: str = Query(..., min_length=1)):
             headers=out_headers,
         )
     except Exception as exc:
+        print(f"[ERROR] /spotifry/proxy-audio failed: {exc}", flush=True)
+        traceback.print_exc(file=sys.stdout)
+        sys.stdout.flush()
         raise HTTPException(status_code=502, detail=f"Proxy stream failed: {exc}") from exc
 
 
@@ -1216,8 +1333,8 @@ class PrefetchPayload(BaseModel):
 def _prefetch_worker(video_id: str):
     try:
         ensure_cached_audio_sync(video_id, retries=1)
-    except Exception:
-        pass
+    except Exception as exc:
+        print(f"[WARN] Prefetch failed for {video_id}: {exc}", flush=True)
     finally:
         with PREFETCH_LOCK:
             PREFETCH_INFLIGHT.discard(video_id)
@@ -1227,7 +1344,8 @@ def _prefetch_worker(video_id: str):
 def spotifry_prefetch(payload: PrefetchPayload):
     scheduled = []
     already_cached = []
-    for raw_id in (payload.ids or [])[:5]:
+    # Cap simultaneous prefetch requests to avoid memory/disk spikes on Render free tier
+    for raw_id in (payload.ids or [])[:3]:
         vid = str(raw_id).strip()
         if not VIDEO_ID_PATTERN.match(vid):
             continue
