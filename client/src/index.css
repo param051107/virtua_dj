@@ -1,0 +1,294 @@
+@import "tailwindcss";
+
+/* ============================================================
+   3 PRO THEMES via CSS Custom Properties
+   data-theme="vdj-pro" | "cyberpunk" | "liquid-glass"
+   ============================================================ */
+
+:root,
+[data-theme="vdj-pro"] {
+  color-scheme: dark;
+  --bg-app: #1A1B1E;
+  --bg-chrome: linear-gradient(180deg, #27292E 0%, #1C1E22 100%);
+  --bg-surface: linear-gradient(180deg, #282B30 0%, #1E2024 100%);
+  --bg-surface-solid: #23252A;
+  --bg-well: #0B0C0E;
+  --border-outer: rgba(0, 0, 0, 0.72);
+  --border-inner: rgba(255, 255, 255, 0.08);
+  --border-subtle: rgba(255, 255, 255, 0.07);
+  --panel-backdrop: none;
+  --panel-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 20px rgba(0, 0, 0, 0.45);
+  --text-primary: #ECEEF1;
+  --text-secondary: #9EA4AD;
+  --deck-a: #00A8E8;
+  --deck-b: #E53935;
+  --scrollbar-thumb: rgba(255, 255, 255, 0.16);
+  --scrollbar-hover: rgba(255, 255, 255, 0.28);
+}
+
+[data-theme="cyberpunk"] {
+  --bg-app: #050505;
+  --bg-chrome: linear-gradient(180deg, rgba(20, 12, 34, 0.96) 0%, rgba(8, 6, 16, 0.98) 100%);
+  --bg-surface: linear-gradient(180deg, rgba(18, 12, 32, 0.85) 0%, rgba(8, 6, 18, 0.92) 100%);
+  --bg-surface-solid: #0E091A;
+  --bg-well: #04040A;
+  --border-outer: rgba(123, 97, 255, 0.35);
+  --border-inner: rgba(0, 229, 255, 0.2);
+  --border-subtle: rgba(123, 97, 255, 0.22);
+  --panel-backdrop: blur(18px);
+  --panel-shadow: inset 0 1px 0 rgba(0, 229, 255, 0.18), 0 0 24px rgba(123, 97, 255, 0.14);
+  --text-primary: #F2F6FF;
+  --text-secondary: #9FA8C8;
+  --deck-a: #00E5FF;
+  --deck-b: #7B61FF;
+  --scrollbar-thumb: rgba(0, 229, 255, 0.28);
+  --scrollbar-hover: rgba(123, 97, 255, 0.55);
+}
+
+[data-theme="liquid-glass"] {
+  --bg-app: #000000;
+  --bg-chrome: rgba(255, 255, 255, 0.045);
+  --bg-surface: rgba(255, 255, 255, 0.04);
+  --bg-surface-solid: rgba(20, 20, 24, 0.85);
+  --bg-well: rgba(0, 0, 0, 0.72);
+  --border-outer: rgba(255, 255, 255, 0.14);
+  --border-inner: rgba(255, 255, 255, 0.22);
+  --border-subtle: rgba(255, 255, 255, 0.11);
+  --panel-backdrop: blur(26px) saturate(1.4);
+  --panel-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 10px 30px rgba(0, 0, 0, 0.65);
+  --text-primary: #FFFFFF;
+  --text-secondary: rgba(255, 255, 255, 0.62);
+  --deck-a: #38BDF8;
+  --deck-b: #F43F5E;
+  --scrollbar-thumb: rgba(255, 255, 255, 0.22);
+  --scrollbar-hover: rgba(255, 255, 255, 0.42);
+}
+
+* {
+  box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-app);
+  color: var(--text-primary);
+  font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.font-mono,
+.oled-num {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom ultra-thin dark scrollbars (no Windows grey bars anywhere) */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-hover);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Machined-aluminum & theme-aware hardware surfaces */
+.vdj-chrome-bar {
+  background: var(--bg-chrome);
+  backdrop-filter: var(--panel-backdrop);
+  border-bottom: 1px solid var(--border-outer);
+  box-shadow: inset 0 1px 0 var(--border-inner), 0 2px 10px rgba(0, 0, 0, 0.4);
+}
+
+.vdj-deck-surface,
+.vdj-panel-surface {
+  background: var(--bg-surface);
+  backdrop-filter: var(--panel-backdrop);
+  border: 1px solid var(--border-outer);
+  box-shadow: var(--panel-shadow);
+}
+
+.vdj-recessed,
+.vdj-oled-well {
+  background: var(--bg-well);
+  border: 1px solid var(--border-subtle);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.85);
+}
+
+/* Tactile raised hardware buttons with smooth micro-animations */
+.vdj-btn-flat,
+.vdj-btn-tactile {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.025) 100%);
+  border: 1px solid rgba(0, 0, 0, 0.65);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 2px 4px rgba(0, 0, 0, 0.45);
+  transition: all 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vdj-btn-flat:hover:not(:disabled),
+.vdj-btn-tactile:hover:not(:disabled) {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.05) 100%);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.vdj-btn-flat:active:not(:disabled),
+.vdj-btn-tactile:active:not(:disabled) {
+  transform: scale(0.95);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.75);
+}
+
+/* Sculpted dark-chrome / silver fader caps */
+.vdj-fader-cap {
+  background: linear-gradient(
+    180deg,
+    #8A9099 0%,
+    #4F545C 18%,
+    #25282D 46%,
+    #111316 50%,
+    #25282D 54%,
+    #525861 84%,
+    #353940 100%
+  );
+  border: 1px solid rgba(0, 0, 0, 0.85);
+  box-shadow:
+    0 3px 6px rgba(0, 0, 0, 0.78),
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.vdj-crossfader-cap {
+  background: linear-gradient(
+    90deg,
+    #858B94 0%,
+    #474C54 20%,
+    #22252A 45%,
+    #101215 50%,
+    #22252A 55%,
+    #474C54 80%,
+    #858B94 100%
+  );
+  border: 1px solid rgba(0, 0, 0, 0.88);
+  box-shadow:
+    0 3px 7px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+/* Custom sleek Master range slider */
+input[type="range"].vdj-range {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].vdj-range::-webkit-slider-runnable-track {
+  height: 4px;
+  background: #090A0D;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+}
+
+input[type="range"].vdj-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 9px;
+  height: 15px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #B8BEC7 0%, #5B616A 50%, #31353B 100%);
+  border: 1px solid #0C0E10;
+  margin-top: -6px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.75);
+}
+
+/* Brushed matte stippled platter with subtle metallic sheen */
+.vdj-platter-stippled {
+  background-color: #1F2226;
+  background-image:
+    conic-gradient(
+      from 215deg,
+      rgba(255, 255, 255, 0) 0deg,
+      rgba(255, 255, 255, 0.11) 24deg,
+      rgba(255, 255, 255, 0) 58deg,
+      rgba(255, 255, 255, 0) 180deg,
+      rgba(255, 255, 255, 0.08) 205deg,
+      rgba(255, 255, 255, 0) 242deg
+    ),
+    radial-gradient(rgba(255, 255, 255, 0.075) 0.9px, transparent 0),
+    radial-gradient(circle at center, #30343A 0%, #202327 58%, #15171A 100%);
+  background-size: 100% 100%, 4px 4px, 100% 100%;
+}
+
+/* Rotated browser section grip label */
+.vdj-grip-label {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: rgba(255, 255, 255, 0.35);
+  line-height: 1;
+  user-select: none;
+  text-transform: lowercase;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Skeleton shimmer loader */
+@keyframes vdj-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.vdj-skeleton {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.04) 25%,
+    rgba(255, 255, 255, 0.11) 50%,
+    rgba(255, 255, 255, 0.04) 75%
+  );
+  background-size: 200% 100%;
+  animation: vdj-shimmer 1.35s ease-in-out infinite;
+}
+
+@keyframes vdj-spin-slow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.vdj-buffering-ring {
+  animation: vdj-spin-slow 1s linear infinite;
+}

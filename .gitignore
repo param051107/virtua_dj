@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+client/node_modules/
+
+# Frontend & Desktop Build Outputs
+client/dist/
+dist/
+release/
+
+# Python Virtual Environment, Cache & PyInstaller Artifacts
+server/.venv/
+server/cache/
+server/dist/
+server/build/
+server/__pycache__/
+**/__pycache__/
+*.pyc
+
+# Logs & OS Metadata
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
