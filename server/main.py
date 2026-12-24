@@ -312,6 +312,10 @@ def ensure_cached_audio_sync(video_id: str, retries: int = 2) -> Path:
                     "max_filesize": MAX_AUDIO_BYTES,
                     "overwrites": True,
                 }
+                cookies_file = os.environ.get("YOUTUBE_COOKIES_FILE")
+
+                if cookies_file and os.path.isfile(cookies_file):
+                    ydl_opts["cookiefile"] = cookies_file
                 try:
                     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                         ydl.download([url])
