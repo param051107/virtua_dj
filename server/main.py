@@ -76,6 +76,21 @@ CACHE_MAX_AGE_SECONDS = max(60, int(os.environ.get("VDJ_CACHE_MAX_AGE_SEC", str(
 MAX_AUDIO_BYTES = 50 * 1024 * 1024  # 50 MB safety cap per track
 
 app = FastAPI(title="VirtualDJ + LastWave API", version="1.0.0")
+@app.middleware("http")
+async def debug_request_path(request: Request, call_next):
+    path = request.scope.get("path", "")
+    root_path = request.scope.get("root_path", "")
+
+    print(
+        f"[PATH_DEBUG] path={path}, root_path={root_path}",
+        flush=True,
+    )
+
+    response = await call_next(request)
+    response.headers["X-Debug-Path"] = path
+    response.headers["X-Debug-Root-Path"] = root_path
+
+    return response
 
 app.add_middleware(
     CORSMiddleware,
